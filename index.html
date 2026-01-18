@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Sudoku Solver Visualizer</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f5f7fb;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    h1 { margin: 20px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(9, 40px);
+      grid-template-rows: repeat(9, 40px);
+      background: #000;
+    }
+    .cell {
+      width: 40px;
+      height: 40px;
+      text-align: center;
+      font-size: 18px;
+      border: 1px solid #999;
+      background: #fff;
+    }
+    .cell.fixed {
+      background: #e5e7eb;
+      font-weight: bold;
+    }
+    .cell.box-right { border-right: 3px solid #000; }
+    .cell.box-bottom { border-bottom: 3px solid #000; }
+    .cell:focus { outline: none; }
+    .controls {
+      margin-top: 20px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    button {
+      padding: 8px 12px;
+      font-size: 14px;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      background: #4f46e5;
+      color: white;
+    }
+    button:hover { background: #4338ca; }
+    input[type=range] { width: 120px; }
+  </style>
+</head>
+<body>
+  <h1>Sudoku Solver Visualizer</h1>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="controls">
+    <button onclick="startSolve()">Start</button>
+    <button onclick="pauseSolve()">Pause</button>
+    <button onclick="stepBackward()">⏮ Back</button>
+    <button onclick="stepForward()">⏭ Forward</button>
+    <label>Speed
+      <input type="range" min="1" max="10" step="1" value="5" oninput="changeSpeed(this.value)">
+      <span id="speedLabel">Normal</span>
+    </label>
+  </div>
+
+<script>
+  const gridEl = document.getElementById('grid');
+  let cells = [];
+  let steps = [];
+  let stepIndex = 0;
+  let speed = 600; // delay in ms
+  let paused = false;
+
+  // Default Sudoku Question (0 = empty)
+  const puzzle = [
+    5,3,0, 0,7,0, 0,0,0,
+    6,0,0, 1,9,5, 0,0,0,
+    0,9,8, 0,0,0, 0,6,0,
+
+    8,0,0, 0,6,0, 0,0,3,
+    4,0,0, 8,0,3, 0,0,1,
+    7,0,0, 0,2,0, 0,0,6,
+
+    0,6,0, 0,0,0, 2,8,0,
+    0,0,0, 4,1,9, 0,0,5,
+    0,0,0, 0,8,0, 0,7,9
+  ];
+
+  // Build grid
+  for (let i = 0; i < 81; i++) {
+    const input = document.createElement('input');
+    input.className = 'cell';
+    input.maxLength = 1;
+
+    const row = Math.floor(i / 9);
+    const col = i % 9;
+
+    if (col === 2 || col === 5) input.classList.add('box-right');
+    if (row === 2 || row === 5) input.classList.add('box-bottom');
+
+    if (puzzle[i] !== 0) {
+      input.value = puzzle[i];
+      input.disabled = true;
+      input.classList.add('fixed');
+    }
+
+    input.oninput = () => input.value = input.value.replace(/[^1-9]/g, '');
+    gridEl.appendChild(input);
+    cells.push(input);
+  }
+
+  function getBoard() {
+    return cells.map(c => c.value ? Number(c.value) : 0);
+  }
+
+  function setBoard(board) {
+    board.forEach((v, i) => {
+      if (!cells[i].classList.contains('fixed')) {
+        cells[i].value = v === 0 ? '' : v;
+      }
+    });
+  }
+
+  function isValid(board, row, col, num) {
+    for (let i = 0; i < 9; i++) {
+      if (board[row * 9 + i] === num) return false;
+      if (board[i * 9 + col] === num) return false;
+    }
+    const sr = Math.floor(row / 3) * 3;
+    const sc = Math.floor(col / 3) * 3;
+    for (let r = sr; r < sr + 3; r++) {
+      for (let c = sc; c < sc + 3; c++) {
+        if (board[r * 9 + c] === num) return false;
+      }
+    }
+    return true;
+  }
+
+  function solve(board) {
+    for (let i = 0; i < 81; i++) {
+      if (board[i] === 0) {
+        const r = Math.floor(i / 9);
+        const c = i % 9;
+        for (let n = 1; n <= 9; n++) {
+          if (isValid(board, r, c, n)) {
+            board[i] = n;
+            steps.push([...board]);
+            if (solve(board)) return true;
+            board[i] = 0;
+            steps.push([...board]);
+          }
+        }
+        return false;
+      }
+    }
+    return true;
+  }
+
+  async function play() {
+    while (stepIndex < steps.length) {
+      if (paused) return;
+      setBoard(steps[stepIndex]);
+      stepIndex++;
+      await new Promise(r => setTimeout(r, speed));
+    }
+  }
+
+  function startSolve() {
+    steps = [];
+    stepIndex = 0;
+    paused = false;
+    const board = getBoard();
+    solve([...board]);
+    play();
+  }
+
+  function pauseSolve() {
+    paused = true;
+  }
+
+  function stepForward() {
+    if (stepIndex < steps.length) {
+      setBoard(steps[stepIndex]);
+      stepIndex++;
+    }
+  }
+
+  function stepBackward() {
+    if (stepIndex > 0) {
+      stepIndex--;
+      setBoard(steps[stepIndex]);
+    }
+  }
+
+  function changeSpeed(val) {
+    val = Number(val);
+    const maxDelay = 1200;
+    const minDelay = 30;
+    speed = maxDelay - ((val - 1) * (maxDelay - minDelay) / 9);
+
+    const labels = {
+      1: 'Very Slow',
+      3: 'Slow',
+      5: 'Normal',
+      7: 'Fast',
+      10: 'Very Fast'
+    };
+
+    document.getElementById('speedLabel').innerText = labels[val] || `Speed ${val}`;
+  }
+</script>
+</body>
+</html>
